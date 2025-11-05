@@ -61,7 +61,7 @@ const AuthPage = () => {
               <Users className="w-8 h-8 text-blue-500" />
             </div>
             <h1 className="text-4xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-              TeamFlow
+              CodeCrew
             </h1>
           </div>
           <h2 className="text-5xl font-bold leading-tight" style={{fontFamily: 'Space Grotesk'}}>
