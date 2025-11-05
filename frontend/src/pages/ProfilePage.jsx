@@ -65,7 +65,7 @@ const ProfilePage = () => {
                 <Users className="w-6 h-6 text-blue-500" />
               </div>
               <h1 className="text-2xl font-bold" style={{fontFamily: 'Space Grotesk'}}>
-                TeamFlow
+                CodeCrew
               </h1>
             </div>
           </div>
