@@ -4,40 +4,51 @@ import { API, AuthContext } from '@/App';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
-import { Users, Search, Plus, Filter, LogOut, UserCircle, Settings } from 'lucide-react';
+import { Users, Search, Plus, Filter, LogOut, UserCircle, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import CreateTeamModal from '@/components/CreateTeamModal';
+import HostHackathonModal from '@/components/HostHackathonModal';
 import TeamCard from '@/components/TeamCard';
+import HackathonCard from '@/components/HackathonCard';
 
 const Dashboard = () => {
   const { user, token, logout } = useContext(AuthContext);
   const [teams, setTeams] = useState([]);
+  const [hackathons, setHackathons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [skillFilter, setSkillFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showHostModal, setShowHostModal] = useState(false);
   const navigate = useNavigate();
 
-  const fetchTeams = async () => {
+  const fetchData = async () => {
     try {
       const params = {};
       if (searchTerm) params.search = searchTerm;
       if (skillFilter) params.skill = skillFilter;
 
-      const response = await axios.get(`${API}/teams`, {
-        headers: { Authorization: `Bearer ${token}` },
-        params
-      });
-      setTeams(response.data);
+      const [teamsRes, hackathonsRes] = await Promise.all([
+        axios.get(`${API}/teams`, {
+          headers: { Authorization: `Bearer ${token}` },
+          params
+        }),
+        axios.get(`${API}/hackathons`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+      ]);
+
+      setTeams(teamsRes.data);
+      setHackathons(hackathonsRes.data);
     } catch (error) {
-      toast.error('Failed to fetch teams');
+      toast.error('Failed to fetch data');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTeams();
+    fetchData();
   }, [searchTerm, skillFilter]);
 
   const handleJoinTeam = async (teamId) => {
@@ -46,7 +57,7 @@ const Dashboard = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success('Joined team successfully!');
-      fetchTeams();
+      fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to join team');
     }
@@ -58,7 +69,7 @@ const Dashboard = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success('Left team successfully');
-      fetchTeams();
+      fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to leave team');
     }
@@ -70,9 +81,34 @@ const Dashboard = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success('Team deleted successfully');
-      fetchTeams();
+      fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Failed to delete team');
+    }
+  };
+
+  const handleJoinHackathon = async (hackathonId, domainName) => {
+    try {
+      await axios.post(`${API}/hackathons/${hackathonId}/join`, 
+        { domain_name: domainName },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.success('Joined hackathon successfully!');
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to join hackathon');
+    }
+  };
+
+  const handleDeleteHackathon = async (hackathonId) => {
+    try {
+      await axios.delete(`${API}/hackathons/${hackathonId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast.success('Hackathon deleted successfully');
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to delete hackathon');
     }
   };
 
@@ -133,17 +169,27 @@ const Dashboard = () => {
                 Team Dashboard
               </h2>
               <p className="text-base text-gray-400">
-                Showing {teams.length} team{teams.length !== 1 ? 's' : ''}
+                {teams.length} team{teams.length !== 1 ? 's' : ''} • {hackathons.length} hackathon{hackathons.length !== 1 ? 's' : ''}
               </p>
             </div>
-            <Button
-              onClick={() => setShowCreateModal(true)}
-              data-testid="create-team-btn"
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-medium"
-            >
-              <Plus className="w-5 h-5 mr-2" />
-              Create New Team
-            </Button>
+            <div className="flex gap-3">
+              <Button
+                onClick={() => setShowHostModal(true)}
+                data-testid="host-hackathon-btn"
+                className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-lg font-medium text-sm"
+              >
+                <Zap className="w-4 h-4 mr-2" />
+                Host Hackathon
+              </Button>
+              <Button
+                onClick={() => setShowCreateModal(true)}
+                data-testid="create-team-btn"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-medium text-sm"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create Team
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -181,6 +227,26 @@ const Dashboard = () => {
           </div>
         ) : (
           <div className="space-y-10">
+            {/* Hackathons Section */}
+            {hackathons.length > 0 && (
+              <section>
+                <h3 className="text-2xl font-bold mb-5" style={{fontFamily: 'Space Grotesk'}}>
+                  Hackathons
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {hackathons.map(hackathon => (
+                    <HackathonCard
+                      key={hackathon.id}
+                      hackathon={hackathon}
+                      currentUserId={user?.id}
+                      onDelete={handleDeleteHackathon}
+                      onJoin={handleJoinHackathon}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* My Teams */}
             {userTeams.length > 0 && (
               <section>
@@ -205,7 +271,7 @@ const Dashboard = () => {
             {/* Available Teams */}
             <section>
               <h3 className="text-2xl font-bold mb-5" style={{fontFamily: 'Space Grotesk'}}>
-                {availableTeams.length === 0 && userTeams.length === 0 ? 'No Teams Found' : 'Available Teams'}
+                {availableTeams.length === 0 && userTeams.length === 0 && hackathons.length === 0 ? 'Get Started' : 'Available Teams'}
               </h3>
               {availableTeams.length === 0 ? (
                 <div className="glass-card p-12 text-center">
@@ -216,15 +282,24 @@ const Dashboard = () => {
                   <p className="text-gray-500 mb-6">
                     {userTeams.length > 0 
                       ? 'Check back later for new teams'
-                      : 'It looks like you haven\'t created any teams yet. Get started by creating your first team.'}
+                      : 'Get started by creating a team or hosting a hackathon'}
                   </p>
-                  <Button
-                    onClick={() => setShowCreateModal(true)}
-                    data-testid="create-first-team-btn"
-                    className="bg-blue-600 hover:bg-blue-700 text-white"
-                  >
-                    Create New Team
-                  </Button>
+                  <div className="flex gap-3 justify-center">
+                    <Button
+                      onClick={() => setShowHostModal(true)}
+                      data-testid="host-first-hackathon-btn"
+                      className="bg-purple-600 hover:bg-purple-700 text-white"
+                    >
+                      Host Hackathon
+                    </Button>
+                    <Button
+                      onClick={() => setShowCreateModal(true)}
+                      data-testid="create-first-team-btn"
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      Create Team
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -245,13 +320,23 @@ const Dashboard = () => {
         )}
       </main>
 
-      {/* Create Team Modal */}
+      {/* Modals */}
       {showCreateModal && (
         <CreateTeamModal
           onClose={() => setShowCreateModal(false)}
           onSuccess={() => {
             setShowCreateModal(false);
-            fetchTeams();
+            fetchData();
+          }}
+        />
+      )}
+
+      {showHostModal && (
+        <HostHackathonModal
+          onClose={() => setShowHostModal(false)}
+          onSuccess={() => {
+            setShowHostModal(false);
+            fetchData();
           }}
         />
       )}

@@ -86,6 +86,25 @@ class TeamUpdate(BaseModel):
     skills_needed: Optional[List[str]] = None
     max_members: Optional[int] = None
 
+class DomainInput(BaseModel):
+    name: str
+    max_members: int
+
+class HackathonCreate(BaseModel):
+    name: str
+    domains: List[DomainInput]
+
+class Hackathon(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    name: str
+    domains: List[dict]  # {name, max_members, current_members: [{user_id, name, email}]}
+    creator_id: str
+    created_at: str
+
+class JoinHackathonRequest(BaseModel):
+    domain_name: str
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
@@ -319,6 +338,97 @@ async def leave_team(team_id: str, current_user: dict = Depends(get_current_user
     
     updated_team = await db.teams.find_one({"id": team_id}, {"_id": 0})
     return Team(**updated_team)
+
+# Hackathon Routes
+@api_router.post("/hackathons", response_model=Hackathon)
+async def create_hackathon(hackathon_data: HackathonCreate, current_user: dict = Depends(get_current_user)):
+    hackathon_id = str(uuid.uuid4())
+    
+    # Initialize domains with empty members
+    domains = []
+    for domain in hackathon_data.domains:
+        domains.append({
+            "name": domain.name,
+            "max_members": domain.max_members,
+            "current_members": []
+        })
+    
+    hackathon_doc = {
+        "id": hackathon_id,
+        "name": hackathon_data.name,
+        "domains": domains,
+        "creator_id": current_user["id"],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.hackathons.insert_one(hackathon_doc)
+    return Hackathon(**hackathon_doc)
+
+@api_router.get("/hackathons", response_model=List[Hackathon])
+async def get_hackathons():
+    hackathons = await db.hackathons.find({}, {"_id": 0}).to_list(1000)
+    return [Hackathon(**h) for h in hackathons]
+
+@api_router.get("/hackathons/{hackathon_id}", response_model=Hackathon)
+async def get_hackathon(hackathon_id: str):
+    hackathon = await db.hackathons.find_one({"id": hackathon_id}, {"_id": 0})
+    if not hackathon:
+        raise HTTPException(status_code=404, detail="Hackathon not found")
+    return Hackathon(**hackathon)
+
+@api_router.post("/hackathons/{hackathon_id}/join", response_model=Hackathon)
+async def join_hackathon(hackathon_id: str, request: JoinHackathonRequest, current_user: dict = Depends(get_current_user)):
+    hackathon = await db.hackathons.find_one({"id": hackathon_id}, {"_id": 0})
+    if not hackathon:
+        raise HTTPException(status_code=404, detail="Hackathon not found")
+    
+    # Find the domain
+    domain_index = None
+    for idx, domain in enumerate(hackathon["domains"]):
+        if domain["name"] == request.domain_name:
+            domain_index = idx
+            break
+    
+    if domain_index is None:
+        raise HTTPException(status_code=404, detail="Domain not found")
+    
+    domain = hackathon["domains"][domain_index]
+    
+    # Check if already a member in this domain
+    if any(m["user_id"] == current_user["id"] for m in domain["current_members"]):
+        raise HTTPException(status_code=400, detail="Already joined this domain")
+    
+    # Check if domain is full
+    if len(domain["current_members"]) >= domain["max_members"]:
+        raise HTTPException(status_code=400, detail="Domain is full")
+    
+    new_member = {
+        "user_id": current_user["id"],
+        "name": current_user["name"],
+        "email": current_user["email"],
+        "joined_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    # Update the specific domain
+    await db.hackathons.update_one(
+        {"id": hackathon_id},
+        {"$push": {f"domains.{domain_index}.current_members": new_member}}
+    )
+    
+    updated_hackathon = await db.hackathons.find_one({"id": hackathon_id}, {"_id": 0})
+    return Hackathon(**updated_hackathon)
+
+@api_router.delete("/hackathons/{hackathon_id}")
+async def delete_hackathon(hackathon_id: str, current_user: dict = Depends(get_current_user)):
+    hackathon = await db.hackathons.find_one({"id": hackathon_id}, {"_id": 0})
+    if not hackathon:
+        raise HTTPException(status_code=404, detail="Hackathon not found")
+    
+    if hackathon["creator_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Only hackathon creator can delete")
+    
+    await db.hackathons.delete_one({"id": hackathon_id})
+    return {"message": "Hackathon deleted successfully"}
 
 # Include router
 app.include_router(api_router)
