@@ -90,7 +90,7 @@ const AuthPage = () => {
         <div className="glass-card p-8 lg:p-10" data-testid="auth-container">
           <div className="mb-8">
             <h3 className="text-3xl font-bold mb-2" style={{fontFamily: 'Space Grotesk'}}>
-              {isLogin ? 'Welcome Back' : 'Join TeamFlow'}
+              {isLogin ? 'Welcome Back' : 'Join CodeCrew'}
             </h3>
             <p className="text-gray-400">
               {isLogin ? 'Sign in to your account' : 'Create your account'}
